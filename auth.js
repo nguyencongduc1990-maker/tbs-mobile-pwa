@@ -285,6 +285,7 @@ await loadAppsV283({
 });
 
 return;
+    }
 
     lockAppV273();
 
