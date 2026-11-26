@@ -321,6 +321,40 @@
       display: block;
     }
 
+    /* ========================================
+   TBS MOBILE V2.8.3 - READ ONLY UI
+   ======================================== */
+
+[hidden] {
+  display: none !important;
+}
+
+/* Disable unsupported features in V2.8.3 */
+
+#add,
+#backup,
+#import,
+[data-view="fav"] {
+  display: none !important;
+}
+
+/* Main application logout button */
+
+#logoutMain {
+  color: #ad2936;
+  font-weight: 650;
+}
+
+#logoutMain:disabled {
+  opacity: .6;
+  cursor: wait;
+}
+
+/* Application loading and empty states */
+
+#grid .empty {
+  grid-column: 1 / -1;
+}
     @media (max-width: 480px) {
       .auth-card {
         margin: 25px 16px;
@@ -424,16 +458,19 @@
 
     <div class="section">
       <h2>Ứng dụng của tôi</h2>
-      <span id="count"></span>
+     <span
+  id="count"
+  role="status"
+  aria-live="polite">
+</span>
     </div>
 
     <div class="grid" id="grid"></div>
 
-    <p class="note">
-      Danh sách ứng dụng sẽ được đồng bộ
-      từ Google Sheets sau khi tài khoản
-      được xác minh và cấp quyền.
-    </p>
+<p class="note">
+  Danh sách ứng dụng được quản lý tập trung
+  và đồng bộ từ hệ thống TBS Group.
+</p>
 
   </main>
 
@@ -462,11 +499,20 @@
       ⇩<br>Xuất JSON
     </button>
 
-    <button id="import">
-      ⇧<br>Nhập JSON
-    </button>
+<button id="import">
+  ⇧<br>Nhập JSON
+</button>
 
-  </nav>
+<!-- TBS MOBILE V2.8.3 -->
+<button
+  id="logoutMain"
+  type="button"
+  disabled
+  aria-label="Đăng xuất">
+  ↪<br>Đăng xuất
+</button>
+
+</nav>
 
   <!-- FORM QUẢN LÝ -->
 
