@@ -1,2 +1,569 @@
+
+/**
+ * TBS MOBILE V2.8.3
+ * Centralized Application Management - READ ONLY
+ *
+ * Data source: Google Sheets via protected Backend API.
+ * No localStorage.
+ * No Firebase initialization.
+ * No database write operations.
+ */
+
 "use strict";
-const KEY='tbs_mobile_apps_v2';let apps=[];try{const data=JSON.parse(localStorage.getItem(KEY)||'[]');if(Array.isArray(data))apps=data;}catch(e){}let view='all',cat='Tất cả';const $=id=>document.getElementById(id);const save=()=>localStorage.setItem(KEY,JSON.stringify(apps));const valid=u=>{try{const x=new URL(u);return x.protocol==='https:'&&!x.username&&!x.password;}catch{return false}};function render(){const categories=['Tất cả',...new Set(apps.map(x=>x.category))];$('filters').replaceChildren(...categories.map(c=>{const b=document.createElement('button');b.className='pill'+(c===cat?' active':'');b.textContent=c;b.onclick=()=>{cat=c;render()};return b}));const q=$('search').value.trim().toLocaleLowerCase('vi');const shown=apps.filter(a=>(cat==='Tất cả'||a.category===cat)&&(view!=='fav'||a.favorite)&&a.name.toLocaleLowerCase('vi').includes(q));$('count').textContent=shown.length+' ứng dụng';$('grid').replaceChildren();if(!shown.length){const p=document.createElement('p');p.className='empty';p.textContent='Chưa có ứng dụng phù hợp';$('grid').append(p)}for(const a of shown){const card=document.createElement('div');card.className='tile';const star=document.createElement('button');star.className='star';star.textContent=a.favorite?'★':'☆';star.setAttribute('aria-label','Yêu thích');star.onclick=()=>{a.favorite=!a.favorite;save();render()};const link=document.createElement('a');link.className='open';link.href=a.url;link.target='_blank';link.rel='noopener noreferrer';const emoji=document.createElement('div');emoji.className='emoji';emoji.textContent=a.icon||'🌐';const name=document.createElement('strong');name.textContent=a.name;const category=document.createElement('small');category.textContent=a.category;link.append(emoji,name,category);const edit=document.createElement('button');edit.className='manage';edit.textContent='Chỉnh sửa';edit.onclick=()=>editApp(a);card.append(star,link,edit);$('grid').append(card)}}function editApp(a){$('form').reset();$('appId').value=a?.id||'';$('name').value=a?.name||'';$('url').value=a?.url||'';$('category').value=a?.category||'Quản lý';$('icon').value=a?.icon||'🌐';$('favorite').checked=!!a?.favorite;$('delete').hidden=!a;$('formtitle').textContent=a?'Sửa ứng dụng':'Thêm ứng dụng';$('editor').showModal()}$('add').onclick=()=>editApp(null);$('cancel').onclick=()=>$('editor').close();$('form').onsubmit=e=>{e.preventDefault();const url=$('url').value.trim();if(!valid(url)){alert('Vui lòng nhập URL HTTPS hợp lệ');return}const id=$('appId').value||String(Date.now())+'-'+Math.random().toString(36).slice(2);const a={id,name:$('name').value.trim(),url,category:$('category').value,icon:$('icon').value,favorite:$('favorite').checked};if(!a.name)return;const i=apps.findIndex(x=>x.id===id);if(i<0)apps.push(a);else apps[i]=a;save();$('editor').close();render()};$('delete').onclick=()=>{const id=$('appId').value;if(id&&confirm('Xóa ứng dụng khỏi danh sách trên thiết bị?')){apps=apps.filter(a=>a.id!==id);save();$('editor').close();render()}};$('search').oninput=render;document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{view=b.dataset.view;cat='Tất cả';render()});$('backup').onclick=()=>{const blob=new Blob([JSON.stringify(apps,null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='tbs-mobile-apps.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};$('import').onclick=()=>$('file').click();$('file').onchange=async e=>{try{const parsed=JSON.parse(await e.target.files[0].text());if(!Array.isArray(parsed)||!parsed.every(a=>a&&typeof a.name==='string'&&typeof a.url==='string'&&valid(a.url)))throw Error('File không hợp lệ');if(confirm('Thay danh sách hiện tại bằng '+parsed.length+' ứng dụng?')){apps=parsed.map(a=>({id:String(a.id||crypto.randomUUID()),name:a.name.slice(0,70),url:a.url,category:String(a.category||'Khác').slice(0,40),icon:String(a.icon||'🌐'),favorite:!!a.favorite}));save();render()}}catch(err){alert('Không nhập được: '+err.message)}e.target.value=''};render();
+
+const API_URL_V283 =
+  "https://tbs-mobile-api.nguyencongduc1990.workers.dev";
+
+const state = {
+  apps: [],
+  category: null,
+  status: "IDLE",
+  requestVersion: 0,
+  controller: null,
+  initialized: false
+};
+
+const $ = id => document.getElementById(id);
+
+
+/**
+ * Validate application URL.
+ * Only HTTPS URLs without embedded credentials.
+ */
+function isValidAppUrlV283(value) {
+  if (typeof value !== "string") {
+    return false;
+  }
+
+  try {
+    const url = new URL(value.trim());
+
+    return (
+      url.protocol === "https:" &&
+      Boolean(url.hostname) &&
+      !url.username &&
+      !url.password
+    );
+
+  } catch {
+    return false;
+  }
+}
+
+
+/**
+ * Validate and normalize Backend application data.
+ */
+function normalizeAppV283(item) {
+  if (!item || typeof item !== "object") {
+    return null;
+  }
+
+  if (
+    typeof item.id !== "string" ||
+    typeof item.name !== "string" ||
+    !item.id.trim() ||
+    !item.name.trim() ||
+    !isValidAppUrlV283(item.url)
+  ) {
+    return null;
+  }
+
+  const sortOrder = Number(item.sortOrder);
+
+  return {
+    id: item.id.trim(),
+    name: item.name.trim(),
+    url: new URL(item.url.trim()).href,
+
+    category:
+      typeof item.category === "string"
+        ? item.category.trim() || "Khác"
+        : "Khác",
+
+    icon:
+      typeof item.icon === "string"
+        ? item.icon.trim() || "🌐"
+        : "🌐",
+
+    sortOrder:
+      Number.isFinite(sortOrder)
+        ? sortOrder
+        : 0
+  };
+}
+
+
+/**
+ * Render application status.
+ */
+function showAppsMessageV283(message) {
+  const grid = $("grid");
+
+  grid.replaceChildren();
+
+  const element = document.createElement("p");
+
+  element.className = "empty";
+  element.style.gridColumn = "1 / -1";
+  element.textContent = message;
+  element.setAttribute("role", "status");
+
+  grid.append(element);
+}
+
+
+/**
+ * Update application state.
+ */
+function setAppsStateV283(status) {
+  state.status = status;
+  renderAppsV283();
+}
+
+
+/**
+ * Render category filters.
+ */
+function renderFiltersV283() {
+  const filters = $("filters");
+
+  const categories = [
+    ...new Set(
+      state.apps.map(app => app.category)
+    )
+  ].sort((a, b) => a.localeCompare(b, "vi"));
+
+  if (
+    state.category !== null &&
+    !categories.includes(state.category)
+  ) {
+    state.category = null;
+  }
+
+  const options = [
+    { value: null, label: "Tất cả" },
+
+    ...categories.map(category => ({
+      value: category,
+      label: category
+    }))
+  ];
+
+  filters.replaceChildren();
+
+  for (const option of options) {
+    const button = document.createElement("button");
+
+    const active =
+      option.value === state.category;
+
+    button.type = "button";
+
+    button.className =
+      "pill" + (active ? " active" : "");
+
+    button.textContent = option.label;
+
+    button.setAttribute(
+      "aria-pressed",
+      String(active)
+    );
+
+    button.addEventListener("click", () => {
+      state.category = option.value;
+
+      renderFiltersV283();
+      renderAppsV283();
+    });
+
+    filters.append(button);
+  }
+}
+
+
+/**
+ * Create a safe application tile.
+ */
+function createAppTileV283(app) {
+  if (!isValidAppUrlV283(app.url)) {
+    return null;
+  }
+
+  const card = document.createElement("div");
+  card.className = "tile";
+
+  const link = document.createElement("a");
+
+  link.className = "open";
+  link.href = app.url;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+
+  const emoji = document.createElement("div");
+  emoji.className = "emoji";
+  emoji.textContent = app.icon;
+
+  const name = document.createElement("strong");
+  name.textContent = app.name;
+
+  const category = document.createElement("small");
+  category.textContent = app.category;
+
+  link.append(emoji, name, category);
+  card.append(link);
+
+  return card;
+}
+
+
+/**
+ * Render application list.
+ */
+function renderAppsV283() {
+  const grid = $("grid");
+  const count = $("count");
+
+  grid.replaceChildren();
+  count.textContent = "";
+
+  if (state.status === "IDLE") {
+    return;
+  }
+
+  if (state.status === "LOADING") {
+    showAppsMessageV283(
+      "Đang tải danh sách ứng dụng..."
+    );
+
+    return;
+  }
+
+  if (state.status === "ERROR") {
+    showAppsMessageV283(
+      "Không thể tải danh sách ứng dụng. " +
+      "Vui lòng tải lại trang để thử lại."
+    );
+
+    return;
+  }
+
+  if (state.status !== "READY") {
+    return;
+  }
+
+  const query = $("search")
+    .value
+    .trim()
+    .toLocaleLowerCase("vi");
+
+  const shown = state.apps.filter(app => {
+    const matchesCategory =
+      state.category === null ||
+      app.category === state.category;
+
+    const matchesSearch =
+      app.name
+        .toLocaleLowerCase("vi")
+        .includes(query);
+
+    return matchesCategory && matchesSearch;
+  });
+
+  count.textContent =
+    `${shown.length} ứng dụng`;
+
+  if (state.apps.length === 0) {
+    showAppsMessageV283(
+      "Chưa có ứng dụng nào được thiết lập."
+    );
+
+    return;
+  }
+
+  if (shown.length === 0) {
+    showAppsMessageV283(
+      "Không tìm thấy ứng dụng phù hợp."
+    );
+
+    return;
+  }
+
+  const fragment =
+    document.createDocumentFragment();
+
+  for (const app of shown) {
+    const tile = createAppTileV283(app);
+
+    if (tile) {
+      fragment.append(tile);
+    }
+  }
+
+  grid.append(fragment);
+}
+
+
+/**
+ * Cancel pending requests and clear session data.
+ */
+export function clearAppsV283() {
+  state.requestVersion++;
+
+  if (state.controller) {
+    state.controller.abort();
+    state.controller = null;
+  }
+
+  state.apps = [];
+  state.category = null;
+  state.status = "IDLE";
+
+  $("search").value = "";
+  $("filters").replaceChildren();
+  $("grid").replaceChildren();
+  $("count").textContent = "";
+
+  const editor = $("editor");
+
+  if (editor?.open) {
+    editor.close();
+  }
+}
+
+
+/**
+ * Load application list after Backend approval.
+ *
+ * getToken: obtains Firebase ID Token.
+ * isSessionValid: verifies the approved session.
+ * onAccessDenied: locks the application.
+ */
+export async function loadAppsV283({
+  getToken,
+  isSessionValid,
+  onAccessDenied
+}) {
+  if (!isSessionValid()) {
+    return;
+  }
+
+  clearAppsV283();
+
+  const requestVersion =
+    state.requestVersion;
+
+  const controller = new AbortController();
+
+  state.controller = controller;
+
+  const isCurrentRequest = () =>
+    requestVersion === state.requestVersion &&
+    !controller.signal.aborted &&
+    isSessionValid();
+
+  setAppsStateV283("LOADING");
+
+  try {
+    const token = await getToken();
+
+    if (!isCurrentRequest()) {
+      return;
+    }
+
+    const response = await fetch(
+      `${API_URL_V283}/apps/list`,
+      {
+        method: "POST",
+
+        headers: {
+          Authorization: `Bearer ${token}`
+        },
+
+        cache: "no-store",
+        signal: controller.signal
+      }
+    );
+
+    if (!isCurrentRequest()) {
+      return;
+    }
+
+    if (
+      response.status === 401 ||
+      response.status === 403
+    ) {
+      clearAppsV283();
+
+      onAccessDenied(response.status);
+
+      return;
+    }
+
+    if (!response.ok) {
+      throw new Error(
+        `APPS_HTTP_${response.status}`
+      );
+    }
+
+    const result = await response.json();
+
+    if (!isCurrentRequest()) {
+      return;
+    }
+
+    if (
+      result.authenticated === false ||
+      result.authorized === false
+    ) {
+      clearAppsV283();
+
+      onAccessDenied(403);
+
+      return;
+    }
+
+    if (
+      result.success !== true ||
+      result.authenticated !== true ||
+      result.authorized !== true ||
+      result.database !== "PROTECTED" ||
+      result.action !== "LIST_APPS" ||
+      !Array.isArray(result.apps)
+    ) {
+      throw new Error("INVALID_APPS_RESPONSE");
+    }
+
+    const uniqueApps = new Map();
+
+    let skipped = 0;
+
+    for (const item of result.apps) {
+      const app = normalizeAppV283(item);
+
+      if (!app || uniqueApps.has(app.id)) {
+        skipped++;
+        continue;
+      }
+
+      uniqueApps.set(app.id, app);
+    }
+
+    state.apps = [...uniqueApps.values()];
+
+    state.apps.sort((a, b) =>
+      a.sortOrder - b.sortOrder ||
+      a.name.localeCompare(b.name, "vi")
+    );
+
+    renderFiltersV283();
+    setAppsStateV283("READY");
+
+    console.log(
+      "TBS V2.8.3 LIST_APPS: PASS",
+      {
+        count: state.apps.length,
+        skipped
+      }
+    );
+
+    if (skipped > 0) {
+      console.warn(
+        "TBS V2.8.3 INVALID OR DUPLICATE APPS:",
+        skipped
+      );
+    }
+
+  } catch (error) {
+    if (!isCurrentRequest()) {
+      return;
+    }
+
+    state.apps = [];
+    state.category = null;
+
+    $("filters").replaceChildren();
+
+    setAppsStateV283("ERROR");
+
+    console.error(
+      "TBS V2.8.3 LIST_APPS ERROR:",
+      error.message
+    );
+
+  } finally {
+    if (state.controller === controller) {
+      state.controller = null;
+    }
+  }
+}
+
+
+/**
+ * Initialize read-only application interface.
+ */
+export function initAppsV283() {
+  if (state.initialized) {
+    return;
+  }
+
+  const requiredIds = [
+    "search",
+    "filters",
+    "grid",
+    "count"
+  ];
+
+  for (const id of requiredIds) {
+    if (!$(id)) {
+      throw new Error(
+        `APPS_DOM_MISSING: ${id}`
+      );
+    }
+  }
+
+  // Disable features not supported by V2.8.3.
+  const unsupportedControls = [
+    $("add"),
+    $("backup"),
+    $("import"),
+    $("file"),
+
+    ...document.querySelectorAll(
+      '[data-view="fav"]'
+    )
+  ];
+
+  for (const element of unsupportedControls) {
+    if (element) {
+      element.hidden = true;
+      element.disabled = true;
+    }
+  }
+
+  $("search").addEventListener(
+    "input",
+    renderAppsV283
+  );
+
+  document
+    .querySelectorAll('[data-view="all"]')
+    .forEach(button => {
+      button.addEventListener("click", () => {
+        state.category = null;
+
+        $("search").value = "";
+
+        renderFiltersV283();
+        renderAppsV283();
+      });
+    });
+
+  clearAppsV283();
+
+  state.initialized = true;
+
+  console.log(
+    "TBS V2.8.3 APPS MODULE: INITIALIZED"
+  );
+}
