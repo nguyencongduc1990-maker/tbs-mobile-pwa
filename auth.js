@@ -1,4 +1,12 @@
-
+/**
+ * TBS MOBILE V2.8.3
+ * Centralized Apps Integration
+ */
+import {
+  initAppsV283,
+  loadAppsV283,
+  clearAppsV283
+} from "./app.js";
 import { initializeApp } from
   "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
 
@@ -29,6 +37,17 @@ const logoutBtn = document.getElementById("logoutGoogle");
 const status = document.getElementById("authStatus");
 const userBox = document.getElementById("authUser");
 
+// TBS MOBILE V2.8.3
+const logoutMainBtn =
+  document.getElementById("logoutMain");
+
+// Initialize centralized apps interface.
+initAppsV283();
+
+if (logoutMainBtn) {
+  logoutMainBtn.disabled = true;
+}
+
 loginBtn.addEventListener("click", async () => {
   loginBtn.disabled = true;
   status.textContent = "Đang đăng nhập Google...";
@@ -45,14 +64,51 @@ loginBtn.addEventListener("click", async () => {
   }
 });
 
-logoutBtn.addEventListener("click", async () => {
+/**
+ * TBS MOBILE V2.8.3
+ * Shared logout handler.
+ */
+async function logoutTbsV283() {
+  ++authCheckVersionV273;
+
+  lockAppV273();
+
+  logoutBtn.disabled = true;
+
+  if (logoutMainBtn) {
+    logoutMainBtn.disabled = true;
+  }
+
+  status.textContent = "Đang đăng xuất...";
+
   try {
     await signOut(auth);
+
   } catch (error) {
     status.textContent =
-      "Không thể đăng xuất: " + error.code;
+      "Không thể đăng xuất. Vui lòng thử lại.";
+
+    console.error(
+      "TBS V2.8.3 LOGOUT ERROR:",
+      error.code || "UNKNOWN"
+    );
+
+  } finally {
+    logoutBtn.disabled = false;
   }
-});
+}
+
+logoutBtn.addEventListener(
+  "click",
+  logoutTbsV283
+);
+
+if (logoutMainBtn) {
+  logoutMainBtn.addEventListener(
+    "click",
+    logoutTbsV283
+  );
+}
 
 
 /**
@@ -69,6 +125,13 @@ let authCheckVersionV273 = 0;
 function lockAppV273() {
   document.body.classList.add("locked");
   document.body.dataset.role = "";
+
+  // V2.8.3: Cancel requests and clear apps.
+  clearAppsV283();
+
+  if (logoutMainBtn) {
+    logoutMainBtn.disabled = true;
+  }
 
   const roleStatus =
     document.getElementById("userRoleStatus");
@@ -95,6 +158,11 @@ function unlockAppV273(role) {
   }
 
   document.body.classList.remove("locked");
+
+  // V2.8.3: Enable main logout control.
+  if (logoutMainBtn) {
+    logoutMainBtn.disabled = false;
+  }
 }
 
 onAuthStateChanged(auth, async user => {
@@ -175,13 +243,48 @@ onAuthStateChanged(auth, async user => {
           ? "Đã xác thực. Quyền truy cập: ADMIN"
           : "Đã xác thực. Quyền truy cập: USER";
 
-      console.log(
-        "TBS V2.7.3 AUTHORIZATION: APPROVED",
-        result.role
-      );
+console.log(
+  "TBS V2.8.3 AUTHORIZATION: APPROVED",
+  result.role
+);
 
+// V2.8.3: Verify the current approved session.
+const isSessionValid = () =>
+  checkVersion === authCheckVersionV273 &&
+  auth.currentUser?.uid === user.uid &&
+  !document.body.classList.contains("locked") &&
+  document.body.dataset.role === result.role;
+
+// Load centralized application list.
+await loadAppsV283({
+
+  getToken: () => user.getIdToken(),
+
+  isSessionValid,
+
+  onAccessDenied: httpStatus => {
+    if (!isSessionValid()) {
       return;
     }
+
+    ++authCheckVersionV273;
+
+    lockAppV273();
+
+    status.textContent =
+      httpStatus === 401
+        ? "Phiên đăng nhập không hợp lệ. " +
+          "Vui lòng đăng xuất và đăng nhập lại."
+        : "Tài khoản không còn quyền truy cập.";
+
+    console.warn(
+      "TBS V2.8.3 APPS ACCESS DENIED:",
+      httpStatus
+    );
+  }
+});
+
+return;
 
     lockAppV273();
 
